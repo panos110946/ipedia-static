@@ -1557,6 +1557,7 @@ html{
       gap:16px;
       margin-top:18px;
     }
+    .playAppsGrid > #playAppsGrid{ display:contents; }
     /* Keep this card available even when the external catalog fails to load. */
     #playAppsGrid:has(a[href*="com.ipedia.emappdemo"]) + #electromagnetism-fallback{
       display:none;
@@ -2071,16 +2072,28 @@ html{
         <h3>Εφαρμογές &amp; διαδραστικά βιβλία στο Google Play</h3>
         <p>Γνώρισε τις εφαρμογές της iPedia για Android. Κάθε εφαρμογή διαθέτει τη δική της σελίδα παρουσίασης με πληροφορίες, δυνατότητες και, όπου παρέχονται, δοκιμαστικά διαδραστικά εργαστήρια.</p>
       </div>
-      <div class="playAppsGrid" id="playAppsGrid" aria-label="Κατάλογος εφαρμογών iPedia στο Google Play">
-        <!-- Οι κάρτες εισάγονται αυτόματα από playstore/catalog.js. -->
-      </div>
-      <div class="card playAppCard" id="electromagnetism-fallback" style="margin-top:16px">
-        <h4>Ηλεκτρομαγνητισμός Γ΄ Γυμνασίου</h4>
-        <p>Διαδραστικό βιβλίο Φυσικής με δύο δοκιμαστικά εργαστήρια.</p>
-        <div class="playAppActions">
-          <a class="btn primary" href="https://play.google.com/store/apps/details?id=com.ipedia.emappdemo" target="_blank" rel="noopener noreferrer">Κατέβασε την εφαρμογή</a>
-          <a class="btn" href="https://ipedia.online/playstore/electromagnetism-gymnasium/">Ιστοσελίδα εφαρμογής</a>
+      <div class="playAppsGrid" role="region" aria-label="Κατάλογος εφαρμογών iPedia στο Google Play">
+        <div class="playAppsGrid" id="playAppsGrid">
+          <!-- Οι κάρτες εισάγονται αυτόματα από playstore/catalog.js. -->
         </div>
+        <div class="card playAppCard" id="electromagnetism-fallback">
+          <h4>Ηλεκτρομαγνητισμός Γ΄ Γυμνασίου</h4>
+          <p>Διαδραστικό βιβλίο Φυσικής με δύο δοκιμαστικά εργαστήρια.</p>
+          <div class="playAppActions">
+            <a class="btn primary" href="https://play.google.com/store/apps/details?id=com.ipedia.emappdemo" target="_blank" rel="noopener noreferrer">Κατέβασε την εφαρμογή</a>
+            <a class="btn" href="https://ipedia.online/playstore/electromagnetism-gymnasium/">Ιστοσελίδα εφαρμογής</a>
+          </div>
+        </div>
+        <article class="card playAppCard" id="waves-and-sound-app">
+          <div>
+            <div class="playAppType">Android · Υπό ανάπτυξη</div>
+            <h4>Κύματα και ήχος – Φυσική Β΄ Γυμνασίου</h4>
+            <p>Διαδραστικό βιβλίο με προσομοιώσεις και δραστηριότητες για τα κύματα, τον ήχο και τους σεισμούς.</p>
+          </div>
+          <div class="playAppActions">
+            <a class="btn primary" href="#contactForm">Ενημερώσου για την έναρξη διάθεσης</a>
+          </div>
+        </article>
       </div>
     </div>
   </section>
