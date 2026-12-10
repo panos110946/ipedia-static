@@ -3865,5 +3865,147 @@ payload.message = (payload.message || '').trim();
 
 </script>
 
+<script id="ipedia-ui-webaudio">
+(() => {
+  'use strict';
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const selector = 'button, a[href], summary, [role="button"], [role="tab"], [role="switch"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="image"]';
+  const blocked = ':disabled, [aria-disabled="true"], [inert]';
+  const rate = 22050;
+  const voices = {
+    soft:    [[500, 365, 0,     0.058, 0.045]],
+    step:    [[690, 540, 0,     0.047, 0.036]],
+    primary: [[500, 460, 0,     0.052, 0.037],
+              [690, 645, 0.024, 0.060, 0.025]]
+  };
+  const rendered = new Map();
+  const fallbackPlayers = new Map();
+  let ctx, last = -Infinity;
+
+  function samplesFor(kind) {
+    if (rendered.has(kind)) return rendered.get(kind);
+    const notes = voices[kind];
+    const length = Math.ceil(Math.max(...notes.map(n => n[2] + n[3])) * rate);
+    const samples = new Float32Array(length);
+    for (const [from, to, delay, duration, amp] of notes) {
+      const offset = Math.round(delay * rate);
+      const size = Math.min(Math.floor(duration * rate), length - offset);
+      let phase = 0;
+      for (let i = 0; i < size; i++) {
+        const t = i / rate, f = t / duration;
+        phase += 2 * Math.PI * from * Math.pow(to / from, f) / rate;
+        const level = t < .008 ? .0001 + (amp - .0001) * (t / .008) :
+          amp * Math.pow(.0001 / amp, (t - .008) / (duration - .008));
+        samples[offset + i] += Math.sin(phase) * level;
+      }
+    }
+    rendered.set(kind, samples);
+    return samples;
+  }
+
+  function wavUrl(samples) {
+    const bytes = new Uint8Array(44 + samples.length * 2);
+    const view = new DataView(bytes.buffer);
+    const write = (value, at) => view.setUint32(at, value, true);
+    for (const [label, offset] of [['RIFF', 0], ['WAVEfmt ', 8], ['data', 36]]) {
+      for (let i = 0; i < label.length; i++) bytes[offset + i] = label.charCodeAt(i);
+    }
+    write(bytes.length - 8, 4); write(16, 16);
+    view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    write(rate, 24); write(rate * 2, 28);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    write(samples.length * 2, 40);
+    for (let i = 0; i < samples.length; i++) view.setInt16(44 + i * 2, Math.round(samples[i] * 32767), true);
+    return 'data:audio/wav;base64,' + btoa(String.fromCharCode(...bytes));
+  }
+
+  function playNative(kind) {
+    let player = fallbackPlayers.get(kind);
+    if (!player) {
+      player = new Audio(wavUrl(samplesFor(kind)));
+      player.preload = 'auto';
+      fallbackPlayers.set(kind, player);
+    }
+    try { player.currentTime = 0; } catch (_) {}
+    // Must run inside the original click, not after AudioContext.resume().
+    return player.play();
+  }
+
+  function playWebAudio(kind) {
+    const pattern = voices[kind];
+    const start = ctx.currentTime + 0.004;
+    for (const [from, to, delay, duration, level] of pattern) {
+      const t = start + delay;
+      const tone = ctx.createOscillator();
+      const envelope = ctx.createGain();
+      tone.type = 'sine';
+      tone.frequency.setValueAtTime(from, t);
+      tone.frequency.exponentialRampToValueAtTime(to, t + duration);
+      envelope.gain.setValueAtTime(0.0001, t);
+      envelope.gain.linearRampToValueAtTime(level, t + 0.008);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      tone.connect(envelope);
+      envelope.connect(ctx.destination);
+      tone.onended = () => { tone.disconnect(); envelope.disconnect(); };
+      tone.start(t);
+      tone.stop(t + duration + 0.004);
+    }
+  }
+
+  function activate(kind, now) {
+    let resumed = null;
+    try {
+      if (Ctx && (!ctx || ctx.state === 'closed')) {
+        ctx = new Ctx();
+      }
+      if (ctx && ctx.state === 'running') {
+        playWebAudio(kind);
+        return;
+      }
+      if (ctx) resumed = Promise.resolve(ctx.resume()).catch(() => {});
+    } catch (_) {}
+
+    // When Web Audio starts suspended, play the same sound via HTML audio
+    // on this activation. A successful fallback is never echoed by Web Audio.
+    const recover = () => {
+      if (!resumed) return;
+      resumed.then(() => {
+        if (ctx && ctx.state === 'running' && last === now &&
+            performance.now() - now < 220 && !document.hidden) {
+          try { playWebAudio(kind); } catch (_) {}
+        }
+      });
+    };
+    try {
+      const played = playNative(kind);
+      if (played && typeof played.catch === 'function') played.catch(recover);
+    } catch (_) { recover(); }
+  }
+
+  function feedback(control) {
+    if (!control || control.closest(blocked)) return;
+    const now = performance.now();
+    last = now;
+    const kind = control.matches('.nowArrow, .nowDot, .appIcon, [role="tab"], select, input[type="range"]') ? 'step' :
+      control.matches('.primary, .cta') ? 'primary' : 'soft';
+    activate(kind, now);
+  }
+
+  document.addEventListener('click', event => {
+    if (!event.isTrusted || event.button > 0 || document.hidden) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target;
+    // Internal links deliberately prevent the default jump for smooth scrolling.
+    // That is still an activation and must still play its cue.
+    feedback(target && target.closest ? target.closest(selector) : null);
+  }, {capture: true, passive: true});
+  document.addEventListener('change', event => {
+    if (!event.isTrusted || document.hidden) return;
+    const target = event.target;
+    if (target && target.matches && target.matches('select, input[type="range"]')) feedback(target);
+  }, {capture: true, passive: true});
+})();
+</script>
+
 </body>
 </html>
