@@ -1557,6 +1557,10 @@ html{
       gap:16px;
       margin-top:18px;
     }
+    /* Keep this card available even when the external catalog fails to load. */
+    #playAppsGrid:has(a[href*="com.ipedia.emappdemo"]) + #electromagnetism-fallback{
+      display:none;
+    }
     .playAppCard{
       padding:20px;
       min-width:0;
@@ -2070,16 +2074,14 @@ html{
       <div class="playAppsGrid" id="playAppsGrid" aria-label="Κατάλογος εφαρμογών iPedia στο Google Play">
         <!-- Οι κάρτες εισάγονται αυτόματα από playstore/catalog.js. -->
       </div>
-      <noscript>
-        <div class="card playAppCard" style="margin-top:16px">
-          <h4>Ηλεκτρομαγνητισμός Γ΄ Γυμνασίου</h4>
-          <p>Διαδραστικό βιβλίο Φυσικής με δύο δοκιμαστικά εργαστήρια.</p>
-          <div class="playAppActions">
-            <a class="btn primary" href="https://play.google.com/store/apps/details?id=com.ipedia.emappdemo" target="_blank" rel="noopener noreferrer">Κατέβασε την εφαρμογή</a>
-            <a class="btn" href="playstore/electromagnetism-gymnasium/">Ιστοσελίδα εφαρμογής</a>
-          </div>
+      <div class="card playAppCard" id="electromagnetism-fallback" style="margin-top:16px">
+        <h4>Ηλεκτρομαγνητισμός Γ΄ Γυμνασίου</h4>
+        <p>Διαδραστικό βιβλίο Φυσικής με δύο δοκιμαστικά εργαστήρια.</p>
+        <div class="playAppActions">
+          <a class="btn primary" href="https://play.google.com/store/apps/details?id=com.ipedia.emappdemo" target="_blank" rel="noopener noreferrer">Κατέβασε την εφαρμογή</a>
+          <a class="btn" href="https://ipedia.online/playstore/electromagnetism-gymnasium/">Ιστοσελίδα εφαρμογής</a>
         </div>
-      </noscript>
+      </div>
     </div>
   </section>
 
@@ -2301,7 +2303,7 @@ html{
                 <iframe title="iPedia YouTube video"
                   style="position:absolute; inset:0; width:100%; height:100%; border:0"
                   src="https://www.youtube.com/embed/3U1OYGQietY?si=UPxJedYFkxZiO-Nu"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allow="accelerometer; autoplay 'none'; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowfullscreen></iframe>
               </div>
             </div>
@@ -2547,11 +2549,6 @@ html{
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<!-- SFX (place these files next to this HTML): WebSiteClick.mp3, tick.m4a, FormCompletion.mp3 -->
-<audio id="sfxClick" src="WebSiteClick.mp3" preload="auto" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true"></audio>
-<audio id="sfxTick"  src="tick.m4a"        preload="auto" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true"></audio>
-<audio id="sfxForm"  src="FormCompletion.mp3" preload="auto" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true"></audio>
-
 <script>
   // -----------------------------
   // Fixed topbar spacer sync
@@ -2776,219 +2773,6 @@ html{
 
 
   // -----------------------------
-  // SFX (site clicks + dock ticks + form completion)
-  // -----------------------------
-  const SFX_FILES = {
-    click: "WebSiteClick.mp3",   // όλα τα κουμπιά/links εκτός dock & φόρμας
-    tick:  "tick.m4a",           // dock mock buttons (Feature dock)
-    form:  "FormCompletion.mp3"  // επιτυχής αποστολή φόρμας
-  };
-
-  const sfx = {
-    clickEl: document.getElementById('sfxClick'),
-    tickEl:  document.getElementById('sfxTick'),
-    formEl:  document.getElementById('sfxForm')
-  };
-
-  // Build absolute URLs (avoids base/relative quirks)
-  const sfxUrl = {
-    click: new URL(SFX_FILES.click, document.baseURI).href,
-    tick:  new URL(SFX_FILES.tick,  document.baseURI).href,
-    form:  new URL(SFX_FILES.form,  document.baseURI).href
-  };
-
-  // Keep <audio> elements aligned with the resolved URLs (also works on file://)
-  if(sfx.clickEl) sfx.clickEl.src = sfxUrl.click;
-  if(sfx.tickEl)  sfx.tickEl.src  = sfxUrl.tick;
-  if(sfx.formEl)  sfx.formEl.src  = sfxUrl.form;
-
-  // Optional WebAudio (more reliable/low-latency). Falls back to <audio> if blocked.
-  let _ctx = null;
-  let _buf = { click: null, tick: null, form: null };
-  let _loading = { click: false, tick: false, form: false };
-
-  function getCtx(){
-    if(_ctx) return _ctx;
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if(!Ctx) return null;
-    _ctx = new Ctx();
-    return _ctx;
-  }
-
-  async function loadBuffer(kind){
-    if(_buf[kind] || _loading[kind]) return;
-    _loading[kind] = true;
-    const ctx = getCtx();
-    if(!ctx) { _loading[kind] = false; return; }
-
-    // Αν τρέχεις το site ως file://, το fetch προς τοπικά αρχεία μπλοκάρεται (Safari/Chrome).
-    // Σε αυτή την περίπτωση χρησιμοποιούμε μόνο <audio> fallback.
-    if (location.protocol === 'file:'){
-      _buf[kind] = null;
-      _loading[kind] = false;
-      return;
-    }
-
-    try{
-      const res = await fetch(sfxUrl[kind], { cache: 'force-cache' });
-      if(!res.ok) throw new Error("HTTP " + res.status);
-      const arr = await res.arrayBuffer();
-      // slice() prevents some Safari decode edge cases with detached buffers
-      _buf[kind] = await ctx.decodeAudioData(arr.slice(0));
-    }catch(_){
-      _buf[kind] = null; // fetch may fail on file:// or due to CORS; we'll fallback to <audio>
-    }finally{
-      _loading[kind] = false;
-    }
-  }
-
-  function playViaWebAudio(kind, vol=1){
-    const ctx = getCtx();
-    if(!ctx || !_buf[kind]) return false;
-    try{
-      const g = ctx.createGain();
-      g.gain.value = Math.max(0, Math.min(1, Number(vol) || 1));
-      const src = ctx.createBufferSource();
-      src.buffer = _buf[kind];
-      src.connect(g);
-      g.connect(ctx.destination);
-      src.start(0);
-      return true;
-    }catch(_){
-      return false;
-    }
-  }
-
-  function playViaAudioEl(el, vol=1){
-    if(!el) return;
-    try{
-      // Clone gives a fresh playback head without touching currentTime (avoids some Safari/WebView quirks)
-      const a = el.cloneNode(true);
-      a.volume = Math.max(0, Math.min(1, Number(vol) || 1));
-
-      // keep it off-screen (like the originals)
-      a.style.position = 'absolute';
-      a.style.left = '-9999px';
-      a.style.width = '1px';
-      a.style.height = '1px';
-      a.style.opacity = '0';
-      a.style.pointerEvents = 'none';
-      a.setAttribute('aria-hidden','true');
-
-      document.body.appendChild(a);
-      const p = a.play();
-      if(p && typeof p.catch === 'function') p.catch(()=>{});
-      setTimeout(()=>{ try{ a.remove(); }catch(_){} }, 4000);
-    }catch(_){}
-  }
-
-  function playSfx(kindOrEl, vol=1){
-    const kind = (kindOrEl === 'click' || kindOrEl === 'tick' || kindOrEl === 'form') ? kindOrEl : null;
-    if(kind){
-      if(playViaWebAudio(kind, vol)) return;
-      const el = (kind === 'click') ? sfx.clickEl : (kind === 'tick' ? sfx.tickEl : sfx.formEl);
-      playViaAudioEl(el, vol);
-      return;
-    }
-    playViaAudioEl(kindOrEl, vol);
-  }
-
-  let _sfxPrimed = false;
-  async function primeSfx(){
-    if(_sfxPrimed) return;
-    _sfxPrimed = true;
-
-    const ctx = getCtx();
-    try{ if(ctx && ctx.state === 'suspended') await ctx.resume(); }catch(_){}
-
-    // Unlock HTMLAudioElement (best-effort)
-    [sfx.clickEl, sfx.tickEl, sfx.formEl].forEach(el=>{
-      if(!el) return;
-      try{
-        if(el.load) el.load();
-        const prev = el.volume;
-        el.volume = 0;
-        const p = el.play();
-        if(p && typeof p.then === 'function'){
-          p.then(()=>{ try{ el.pause(); }catch(_){} el.volume = prev; }).catch(()=>{ el.volume = prev; });
-        }else{
-          try{ el.pause(); }catch(_){}
-          el.volume = prev;
-        }
-      }catch(_){}
-    });
-
-    // Start loading WebAudio buffers (non-blocking; ok if it fails)
-    loadBuffer('click');
-    loadBuffer('tick');
-    loadBuffer('form');
-  }
-
-  // Prime ASAP on actual user gesture
-  window.addEventListener('pointerdown', primeSfx, {capture:true});
-  window.addEventListener('touchstart', primeSfx, {capture:true});
-  window.addEventListener('keydown', (e)=>{
-    if(e.key === 'Enter' || e.key === ' ') primeSfx();
-  }, true);
-
-  function isButtonLike(el){
-    if(!el) return false;
-    if(el.hasAttribute('data-no-sfx')) return false;
-    if(el.tagName === 'BUTTON') return true;
-    if(el.tagName === 'A' && el.getAttribute('href')) return true;
-    if(el.tagName === 'INPUT' && (el.type === 'button' || el.type === 'submit')) return true;
-    if(el.getAttribute('role') === 'button') return true;
-
-    const cls = el.classList;
-    if(cls && (cls.contains('btn') || cls.contains('cta') || cls.contains('menuBtn') || cls.contains('tab') || cls.contains('appIcon'))) return true;
-
-    return false;
-  }
-
-  function isDockIcon(el){
-    return !!(el && el.closest && el.closest('#dock .appIcon'));
-  }
-
-  function isContactSubmit(el){
-    if(!el || !el.closest) return false;
-    // handled in submit handler (valid => FormCompletion, invalid => WebSiteClick)
-    return !!el.closest('#contactForm button[type="submit"], #contactForm input[type="submit"]');
-  }
-
-  function closestSafe(target, selector){
-    if(!target) return null;
-    const el = (target.nodeType === 3) ? target.parentElement : target;
-    if(!el) return null;
-    return (el.closest) ? el.closest(selector) : null;
-  }
-
-  // Play SFX on "button-like" interactions (pointerdown beats navigation)
-  document.addEventListener('pointerdown', (e)=>{
-    const el = closestSafe(e.target, 'button, a[href], [role="button"], input[type="button"], input[type="submit"], .btn, .cta, .menuBtn, .tab, .appIcon');
-    if(!isButtonLike(el)) return;
-
-    // submit button sound is decided on submit (to avoid double sounds)
-    if(isContactSubmit(el)) return;
-
-    playSfx(isDockIcon(el) ? 'tick' : 'click', 1);
-  }, true);
-
-  // Keyboard activation (Enter/Space)
-  document.addEventListener('keydown', (e)=>{
-    if(!(e.key === 'Enter' || e.key === ' ')) return;
-    const el = closestSafe(e.target, 'button, a[href], [role="button"], input[type="button"], input[type="submit"], .btn, .cta, .menuBtn, .tab, .appIcon');
-    if(!isButtonLike(el)) return;
-    if(isContactSubmit(el)) return;
-
-    playSfx(isDockIcon(el) ? 'tick' : 'click', 1);
-  }, true);
-
-  // Keep legacy handles for existing calls (playSfx(sfx.formEl...))
-  sfx.click = sfx.clickEl;
-  sfx.tick  = sfx.tickEl;
-  sfx.form  = sfx.formEl;
-
-  // -----------------------------
   // Sketchfab: 4 τυχαία από 10 δημοφιλή μοντέλα
   // -----------------------------
   (function(){
@@ -3027,7 +2811,7 @@ html{
             title="${m.title} — iPedia"
             src="https://sketchfab.com/models/${m.id}/embed?autostart=0&ui_infos=0"
             loading="lazy"
-            allow="autoplay; fullscreen; xr-spatial-tracking"
+            allow="autoplay 'none'; fullscreen; xr-spatial-tracking"
             allowfullscreen
             mozallowfullscreen="true"
             webkitallowfullscreen="true"></iframe>
@@ -3558,15 +3342,6 @@ const SUBSCRIBE_ENDPOINT = "https://script.google.com/macros/s/AKfycbwNtQyI9X-9b
  // Google Apps Script Web App (/exec)
   const form = document.getElementById('contactForm');
   const toast = document.getElementById('toast');
-
-  // SFX: Play FormCompletion ONLY when the user clicks the submit button
-  // (no SFX on Enter-submit or any other interaction)
-  const submitBtn = form ? form.querySelector('button[type="submit"], input[type="submit"]') : null;
-  if(submitBtn){
-    submitBtn.addEventListener('click', (e)=>{
-      try{ playSfx('form', 1); }catch(_){ }
-    }, true);
-  }
 
   // Populate Countries dropdown (all countries list)
   const countrySelect = document.getElementById('country');
